@@ -1,6 +1,6 @@
 # HEEPsilon SW Application Guide
 
-This document covers the software side of HEEPsilon: the structure of applications, how to write a new one from scratch using inline CGRA bitstreams, and a complete catalog of every application in `sw/applications/`.
+This document covers the software side of HEEPsilon: the structure of applications, how to write a new one from scratch using inline CGRA bitstreams, and a complete catalog of every application in `sw/applications/` (folder layout and groups: `sw/applications/README.md`).
 
 ---
 
@@ -22,6 +22,20 @@ This document covers the software side of HEEPsilon: the structure of applicatio
 | `transformer` | yes | Transformer model inference with CGRA acceleration |
 | `transformer_without_cgra` | no | Same transformer inference, CPU only (for comparison) |
 | `trans_versasense` | yes | Transformer inference variant for VersaSense sensor data |
+| `preemption/cgra_loop_preempt` | yes | Level 1 preemption: kernel polls a flag in SRAM |
+| `preemption/cgra_hw_preempt` | yes | Level 2 preemption via `KILL_REQ`, 7 test cases |
+| `preemption/cgra_multi_kernel` | yes | Two kernels running concurrently, kill one (4 cases) |
+| `preemption/cgra_bus_load` | yes | Preemption latency under bus load |
+| `bus/bus_disturber_test` | no | Functional test of the bus disturber unit |
+| `cgra_kernels/cgra_sad` | yes | Sum of absolute differences kernel |
+| `cgra_kernels/cgra_cpu_parallel` | yes | CPU and CGRA computing in parallel |
+| `board/rgb_led` | no | RGB LED GPIO demo |
+
+Apps added on this fork are grouped in subfolders (`preemption/`, `bus/`,
+`cgra_tests/` for `cgra_alu_test`/`cgra_leftright_test`/`cgra_fullgrid_test`,
+`cgra_kernels/` for `cgra_fir`/`cgra_sad`/`cgra_cpu_parallel`, `board/`);
+upstream apps stay at the top level. The app name is the folder name either
+way.
 
 ### Which app to start with
 
@@ -246,7 +260,7 @@ pad_control_set_mux(&pad_ctrl, PAD_CONTROL_PAD_MUX_I2S_SCK_REG_OFFSET, 1);
 
 Do this **before** calling `gpio_config()` on those pins, otherwise the GPIO writes go nowhere.
 
-See `sw/applications/rgb_led/main.c` for a complete working example (LD5 tri-color LED).
+See `sw/applications/board/rgb_led/main.c` for a complete working example (LD5 tri-color LED).
 
 ---
 
@@ -260,17 +274,17 @@ make run-fpga      PROJECT=<app_name>          # flash PYNQ-Z2
 make run-fpga-com  PROJECT=<app_name>          # flash + open picocom console
 ```
 
-`make app` discovers the application by looking for `sw/applications/<app_name>/main.c`. There is no separate `CMakeLists.txt` or registration step — the directory name is the project name.
+`make app` finds the application by its folder name anywhere below `sw/applications/` (or `sw/satmapit/`) and sets `APP_DIR` to its parent folder, e.g. `applications/preemption`. There is no separate `CMakeLists.txt` or registration step — the directory name is the project name, and it must be unique across `sw/`.
 
 ---
 
 ## Adding a New Application
 
-1. Create `sw/applications/my_kernel/main.c`.
+1. Create `sw/applications/my_kernel/main.c`, or inside a group folder, e.g. `sw/applications/cgra_kernels/my_kernel/main.c`.
 2. Copy the boilerplate above (includes, interrupt handler, `cgra_t` init, interrupt enable).
 3. Declare `imem[]` and `kmem[]`, fill them with `INSTR()` calls and `KMEM_WORD()`.
 4. Call `cgra_cmem_init(imem, kmem)`.
 5. Set pointers, launch, wait for interrupt.
 6. Run with `make run-verilator PROJECT=my_kernel`.
 
-No Makefile modifications needed. The X-HEEP build system picks up any directory under `sw/applications/` automatically.
+No Makefile modifications needed: `make` and `run.py` find any app folder below `sw/applications/`, at any depth. To get a real pass/fail check in `run.py` (instead of "any output passes"), add a `TestCase` with the app's success pattern to `_KNOWN_TESTS` in `run.py`.

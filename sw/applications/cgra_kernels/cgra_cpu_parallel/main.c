@@ -167,7 +167,8 @@ int main(void)
         if (!ok) errors++;
     }
 
-    PRINTF("Finished with %d errors\n", errors);
-    PRINTF("### DONE ###\n");
+    /* Always printed: run.py checks for the sentinel */
+    printf("Finished with %d errors\n", errors);
+    printf("### DONE ###\n");
     return errors;
 }

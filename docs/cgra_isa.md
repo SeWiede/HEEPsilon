@@ -161,7 +161,7 @@ so the same address is read every time.
 **B carries the address**, operand **A carries the write data**. So `SWI` is
 "store A at address B", and `LWI` ignores operand A entirely. This is the
 opposite of what the operand order in the mnemonic suggests — see
-`sw/applications/cgra_loop_preempt/main.c:114` for a working encoding
+`sw/applications/preemption/cgra_loop_preempt/main.c:114` for a working encoding
 (`mux_a=0, mux_b=R1` for `LWI R0,[R1]`).
 
 **All accesses are 32-bit word accesses.** Byte enables are hardwired to
