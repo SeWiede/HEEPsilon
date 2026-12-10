@@ -88,8 +88,7 @@ From `docs/cgra_preemption.md`, "Under bus load" (ZCU104 = Verilator):
 
 ### Into the CGRA
 
-- New input on `cgra_top` (vendored → new patch in
-  `hw/vendor/patches/esl_epfl_cgra/`): `kill_ext_i[N_COL-1:0]`, passed to
+- New input on `cgra_top`: `kill_ext_i[N_COL-1:0]`, passed to
   `peripheral_regs`, OR-ed into the `KILL_REQ` **set** path:
   `d = (q | kill_ext_i) & kill_keep`, `de` also on `|kill_ext_i`.
   Reusing the register keeps every Level 2 behaviour and makes
