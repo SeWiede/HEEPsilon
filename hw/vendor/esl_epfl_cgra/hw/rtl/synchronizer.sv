@@ -10,6 +10,7 @@ module synchronizer
   input  logic                               rst_ni,
   input  logic                               acc_ack_i,
   input  logic     [              N_COL-1:0] acc_end_i,
+  input  logic     [              N_COL-1:0] killed_i,
   input  logic     [         KMEM_WIDTH-1:0] conf_word_i,
   input  logic     [              N_COL-1:0] col_start_i,
   input  logic     [              N_COL-1:0] col_stall_i,
@@ -20,6 +21,7 @@ module synchronizer
   output logic     [           DP_WIDTH-1:0] rd_ptr_o [0:MAX_COL_REQ-1],
   output logic     [           DP_WIDTH-1:0] wr_ptr_o [0:MAX_COL_REQ-1],
   output logic     [              N_COL-1:0] col_acc_map_o [0:N_COL-1],
+  output logic     [              N_COL-1:0] kill_req_o,
   output logic                               evt_o
 );
 
@@ -195,11 +197,13 @@ module synchronizer
     .reg_req_i    ( reg_req_i      ),
     .acc_req_i    ( acc_req_reg    ),
     .acc_end_i    ( acc_end_i      ),
+    .killed_i     ( killed_i       ),
     .col_status_o ( col_status_reg ),
     .reg_rsp_o    ( reg_rsp_o      ),
     .ker_id_o     ( ker_id_req_s   ),
     .rd_ptr_o     ( rd_ptr_o       ),
-    .wr_ptr_o     ( wr_ptr_o       )
+    .wr_ptr_o     ( wr_ptr_o       ),
+    .kill_req_o   ( kill_req_o     )
   );
 
 endmodule

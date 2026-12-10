@@ -18,6 +18,7 @@ module cgra_controller
   input  logic [   RCS_NUM_CREG_LOG2-1:0] rcs_br_add_i [0:N_COL-1],
   input  logic [               N_COL-1:0] rcs_stall_i,
   input  logic [               N_COL-1:0] rcs_exec_end_i,
+  input  logic [               N_COL-1:0] kill_req_i,
   output logic [               N_COL-1:0] rcs_conf_we_o,
   output logic [               N_COL-1:0] rcs_conf_re_o,
   output logic [               N_COL-1:0] rcs_pc_e_o,
@@ -31,7 +32,10 @@ module cgra_controller
   // To synchronizer
   output logic [               N_COL-1:0] col_start_o,
   output logic                            acc_ack_o,
-  output logic [               N_COL-1:0] acc_end_o
+  output logic [               N_COL-1:0] acc_end_o,
+  // High together with acc_end_o when the column ended because of a kill
+  // request rather than its own EXIT
+  output logic [               N_COL-1:0] killed_o
 );
 
   parameter GLOB_FSM_IDLE     = 2'b00;
@@ -80,6 +84,7 @@ module cgra_controller
   logic [ KER_CONF_N_REG_LOG2-1:0] col_ker_id [0:N_COL-1];
   logic                            all_col_conf_end;
   logic                            any_conf_e;
+  logic [               N_COL-1:0] kill_taken;
   
   genvar j;
 
@@ -142,6 +147,22 @@ module cgra_controller
           end
         end
       end
+
+      // Remember why the column left EXEC. If EXIT and a kill land in the same
+      // cycle the kernel finished on its own, so its output is complete and it
+      // does not count as killed.
+      always_ff @(posedge clk_i, negedge rst_ni)
+      begin
+        if (rst_ni == 1'b0) begin
+          kill_taken[j] <= 1'b0;
+        end else begin
+          if (rcs_fsm_state[j] == RCS_FSM_EXEC && rcs_fsm_n_state[j] == RCS_FSM_DONE) begin
+            kill_taken[j] <= ~rcs_exec_end_i[j];
+          end
+        end
+      end
+
+      assign killed_o[j] = acc_end_o[j] & kill_taken[j];
 
       // Store kernel ID to skip configuration during next request
       always_ff @(posedge clk_i, negedge rst_ni)
@@ -348,13 +369,18 @@ module cgra_controller
         begin
           rcs_conf_re[i] = 1'b1;
 
-          if (rcs_exec_end_i[i]  == 1'b1) begin
+          // A kill request tears the column down on the same path EXIT uses.
+          // It is gated by the stall signals for the same reason EXIT is: a
+          // forced DONE while a bus access is outstanding would leave a
+          // dangling OBI request. Abort latency is therefore bounded by the
+          // memory transaction in flight, not unbounded by the kernel.
+          if (rcs_exec_end_i[i]  == 1'b1 || kill_req_i[i] == 1'b1) begin
             rcs_pc_e[i] = 1'b0;
           end else begin
             rcs_pc_e[i] = ~(rcs_stall[i] | data_stall_i[i]);
           end
 
-          if (rcs_exec_end_i[i]  == 1'b1 && rcs_stall[i] == 1'b0 && data_stall_i[i] == 1'b0) begin
+          if ((rcs_exec_end_i[i] == 1'b1 || kill_req_i[i] == 1'b1) && rcs_stall[i] == 1'b0 && data_stall_i[i] == 1'b0) begin
             rcs_fsm_n_state[i] = RCS_FSM_DONE;
           end else begin
             rcs_fsm_n_state[i] = RCS_FSM_EXEC;

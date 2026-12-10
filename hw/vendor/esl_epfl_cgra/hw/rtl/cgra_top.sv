@@ -73,6 +73,8 @@ module cgra_top
   logic                           imem_gnt_ctrl_s;
   logic                           imem_rvalid_ctrl_s;
   logic                           rcs_conf_req_s;
+  logic [              N_COL-1:0] kill_req_s;
+  logic [              N_COL-1:0] killed_s;
 
   // Print message everytime CGRA periph regs are accessed for profiling
   // pragma translate_off
@@ -129,6 +131,7 @@ module cgra_top
     .rst_ni           ( rst_ni           ),
     .acc_ack_i        ( acc_ack_s        ),
     .acc_end_i        ( acc_end_s        ),
+    .killed_i         ( killed_s         ),
     .conf_word_i      ( kmem_word_s      ),
     .col_start_i      ( col_start_s      ),
     .col_stall_i      ( data_stall_s     ),
@@ -139,6 +142,7 @@ module cgra_top
     .rd_ptr_o         ( rd_ptr_s         ),
     .wr_ptr_o         ( wr_ptr_s         ),
     .col_acc_map_o    ( col_acc_map_s    ),
+    .kill_req_o       ( kill_req_s       ),
     .evt_o            ( evt_o            )
   );
 
@@ -155,6 +159,7 @@ module cgra_top
     .rcs_br_add_i       ( rcs_br_add_s       ),
     .rcs_stall_i        ( rcs_stall_s        ),
     .rcs_exec_end_i     ( rcs_exec_end_s     ),
+    .kill_req_i         ( kill_req_s         ),
     .rcs_conf_we_o      ( rcs_conf_we_s      ),
     .rcs_conf_re_o      ( rcs_conf_re_s      ),
     .rcs_pc_e_o         ( rcs_pc_e_s         ),
@@ -166,7 +171,8 @@ module cgra_top
     .rcs_conf_req_o     ( rcs_conf_req_s     ),
     .col_start_o        ( col_start_s        ),
     .acc_ack_o          ( acc_ack_s          ),
-    .acc_end_o          ( acc_end_s          )
+    .acc_end_o          ( acc_end_s          ),
+    .killed_o           ( killed_s           )
   );
 
   cgra_rcs cgra_rcs_i

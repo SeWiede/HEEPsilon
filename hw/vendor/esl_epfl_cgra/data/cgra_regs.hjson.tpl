@@ -89,5 +89,44 @@
       ]
     },
   % endfor
+
+    // Preemption registers. Appended last on purpose: adding a register
+    // anywhere above would shift the offsets of every register after it.
+    { name:     "KILL_REQ",
+      desc:     "Force-abort running columns. Write 1 to bit N to abort column N; writing 0 has no effect. Hardware clears a bit when its column ends, and keeps it cleared while the column is idle.",
+      swaccess: "rw1s",
+      hwaccess: "hrw",
+      resval:   0,
+      fields: [
+        { bits: "${cgra_num_columns-1}:0", name: "KILL_REQ", desc: "Pending kill request per column" }
+      ]
+    },
+    { name:     "KILL_CLR",
+      desc:     "Cancel pending kill requests. Write 1 to bit N to clear KILL_REQ bit N; self-clears after one cycle.",
+      swaccess: "rw",
+      hwaccess: "hrw",
+      resval:   0,
+      fields: [
+        { bits: "${cgra_num_columns-1}:0", name: "KILL_CLR", desc: "Clear pending kill request per column" }
+      ]
+    },
+    { name:     "KILLED",
+      desc:     "Bit N is set when column N ended because of a kill rather than its own EXIT. Cleared when a new kernel is launched on that column.",
+      swaccess: "ro",
+      hwaccess: "hrw",
+      resval:   0,
+      fields: [
+        { bits: "${cgra_num_columns-1}:0", name: "KILLED", desc: "Column ended because of a kill" }
+      ]
+    },
+    { name:     "KILL_LAT_CYCLES",
+      desc:     "Cycles during which at least one busy column had a pending kill, counted from the first such cycle of the most recent kill episode. Minimum 2.",
+      swaccess: "ro",
+      hwaccess: "hrw",
+      resval:   0,
+      fields: [
+        { bits: "31:0", name: "KILL_LAT_CYCLES", desc: "Kill-to-end latency in cycles" }
+      ]
+    },
    ]
 }

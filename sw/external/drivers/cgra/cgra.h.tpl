@@ -127,6 +127,49 @@ uint32_t cgra_perf_cnt_get_col_stall(const cgra_t *cgra, uint8_t column_idx);
  */
 uint32_t cgra_get_status(const cgra_t *cgra);
 
+/**
+ * Force-abort columns. Bit N of column_mask aborts column N. Bits accumulate
+ * (write-1-to-set): a second call does not cancel an earlier pending kill. A
+ * kill to a column that is not running is dropped, so it cannot abort a kernel
+ * launched later. Each aborted column raises the normal completion interrupt;
+ * its state is discarded. A kill issued while the column is still loading its
+ * kernel takes effect when execution starts.
+ * The mask is in physical columns: a kernel occupies whatever columns the
+ * hardware assigned to it, so kill all of them (see cgra_kill_running()).
+ * @param cgra Pointer to cgra_t represting the target CGRA peripheral.
+ * @param column_mask Bit mask of the columns to abort.
+ */
+void cgra_kill(const cgra_t *cgra, uint32_t column_mask);
+
+/**
+ * Force-abort every column that is currently busy.
+ * @param cgra Pointer to cgra_t represting the target CGRA peripheral.
+ * @return The mask of columns the kill was sent to.
+ */
+uint32_t cgra_kill_running(const cgra_t *cgra);
+
+/**
+ * Cancel pending kill requests that have not taken effect yet.
+ * @param cgra Pointer to cgra_t represting the target CGRA peripheral.
+ * @param column_mask Bit mask of the columns whose kill is cancelled.
+ */
+void cgra_kill_clear(const cgra_t *cgra, uint32_t column_mask);
+
+/**
+ * Columns whose last kernel ended because of a kill rather than its own EXIT.
+ * A bit is cleared when a new kernel is launched on that column.
+ * @param cgra Pointer to cgra_t represting the target CGRA peripheral.
+ */
+uint32_t cgra_get_killed(const cgra_t *cgra);
+
+/**
+ * Kill latency of the most recent kill, in CGRA clock cycles: from the cycle the
+ * kill request was registered to the cycle the last killed column ended.
+ * Minimum 2. Excludes the bus write and the interrupt path.
+ * @param cgra Pointer to cgra_t represting the target CGRA peripheral.
+ */
+uint32_t cgra_get_kill_latency(const cgra_t *cgra);
+
 #ifdef __cplusplus
 }
 #endif

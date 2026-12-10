@@ -73,3 +73,25 @@ uint32_t cgra_perf_cnt_get_col_stall(const cgra_t *cgra, uint8_t column_idx) {
 uint32_t cgra_get_status(const cgra_t *cgra) {
   return mmio_region_read32(cgra->base_addr, (ptrdiff_t)(CGRA_COL_STATUS_REG_OFFSET));
 }
+
+void cgra_kill(const cgra_t *cgra, uint32_t column_mask) {
+  mmio_region_write32(cgra->base_addr, (ptrdiff_t)(CGRA_KILL_REQ_REG_OFFSET), column_mask);
+}
+
+uint32_t cgra_kill_running(const cgra_t *cgra) {
+  uint32_t mask = cgra_get_status(cgra);
+  cgra_kill(cgra, mask);
+  return mask;
+}
+
+void cgra_kill_clear(const cgra_t *cgra, uint32_t column_mask) {
+  mmio_region_write32(cgra->base_addr, (ptrdiff_t)(CGRA_KILL_CLR_REG_OFFSET), column_mask);
+}
+
+uint32_t cgra_get_killed(const cgra_t *cgra) {
+  return mmio_region_read32(cgra->base_addr, (ptrdiff_t)(CGRA_KILLED_REG_OFFSET));
+}
+
+uint32_t cgra_get_kill_latency(const cgra_t *cgra) {
+  return mmio_region_read32(cgra->base_addr, (ptrdiff_t)(CGRA_KILL_LAT_CYCLES_REG_OFFSET));
+}

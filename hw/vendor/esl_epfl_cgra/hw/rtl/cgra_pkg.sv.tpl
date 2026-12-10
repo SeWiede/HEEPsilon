@@ -22,8 +22,9 @@ package cgra_pkg;
   // ...: Performance counters reset 
   // ...: Performance counter number of executed kernels
   // ...: Performance counter 2*N_COL (active and stall cycles)
+  // ...: Preemption: KILL_REQ, KILL_CLR, KILLED, KILL_LAT_CYCLES (appended last)
   localparam CGRA_PERIPH_STATUS_REG_OFFSET = 0;
-  localparam CGRA_NUM_PERIPH_REG = ${5+2*cgra_max_columns+2*cgra_num_columns};
+  localparam CGRA_NUM_PERIPH_REG = ${5+2*cgra_max_columns+2*cgra_num_columns+4};
   localparam CGRA_NUM_PERIPH_REG_LOG2 = $clog2(CGRA_NUM_PERIPH_REG);
 
   // RCs CONFIGURATION
