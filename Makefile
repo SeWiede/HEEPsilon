@@ -170,10 +170,12 @@ vcs-sim: check-cfg
 ## Generates the build output for a given application
 ## Uses verilator to simulate the HW model and run the FW
 ## UART Dumping in uart0.log to show recollected results
+## No waveform by default; SIM_ARGS=+trace writes waveform.fst
+## @param SIM_ARGS=extra simulator plusargs, e.g. +trace, +max_sim_time=<cycles>
 run-verilator: check-cfg
 	$(MAKE) app PROJECT=$(PROJECT)
 	cd ./$(FUSESOC_BUILD_ROOT)/sim-verilator; \
-	./Vtestharness +firmware=../../../sw/build/main.hex; \
+	./Vtestharness +firmware=../../../sw/build/main.hex $(SIM_ARGS); \
 	cat uart0.log; \
 	cd ../../..;
 
@@ -241,7 +243,12 @@ VERBOSE             ?= false
 # Stamp encodes all CMake-configuration parameters.
 # Written to <build>/.cmake_stamp after a successful configure; a mismatch
 # triggers cmake re-configure (incremental — no clean).
-APP_DIR             ?= applications
+# Apps may sit in subfolders (sw/applications/<group>/<app>/). Without an
+# explicit APP_DIR, look PROJECT up under sw/applications/ and sw/satmapit/;
+# APP_DIR is its parent folder relative to sw/. Apps not found there (e.g.
+# X-HEEP's own, like hello_world) keep the old default.
+_APP_PATH           := $(firstword $(shell find sw/applications sw/satmapit -mindepth 1 -type d -name '$(PROJECT)' 2>/dev/null))
+APP_DIR             ?= $(if $(_APP_PATH),$(patsubst sw/%/$(PROJECT),%,$(_APP_PATH)),applications)
 # CGRA_CFG is part of the key: switching grids rewrites cgra.h and the linker
 # script, so objects from another grid must not be reused.
 _STAMP_KEY := P=$(PROJECT) T=$(TARGET) L=$(LINKER) A=$(ARCH) C=$(COMPILER) CP=$(COMPILER_PREFIX) LF=$(LINK_FOLDER) RX=$(RISCV_XHEEP) AD=$(APP_DIR) CG=$(CGRA_CFG) CF=$(COMPILER_FLAGS)
@@ -303,7 +310,15 @@ app: check-cfg
 	    echo "[heepsilon] cmake config unchanged, skipping re-configure"; \
 	fi
 	@echo "[heepsilon] building $(PROJECT)..."
-	@$(MAKE) -C $(APP_BUILD_DIR)
+	@# Same environment as the configure step: CMake may re-run its configure
+	@# check during the build, and riscv.cmake needs COMPILER_PREFIX to find GCC.
+	@env PATH="$(RISCV_XHEEP)/bin:$(PATH)" \
+	    RISCV_XHEEP="$(RISCV_XHEEP)" \
+	    RISCV="$(RISCV_XHEEP)" \
+	    COMPILER="$(COMPILER)" \
+	    COMPILER_PREFIX="$(COMPILER_PREFIX)" \
+	    ARCH="$(ARCH)" \
+	    $(MAKE) -C $(APP_BUILD_DIR)
 	@# Keep sw/build pointing at this app's output (relative symlink)
 	@ln -sfn builds/$(APP_BUILD_SUBDIR) $(CURDIR)/sw/build
 	@echo "[heepsilon] done  →  sw/build -> sw/builds/$(APP_BUILD_SUBDIR)/"
