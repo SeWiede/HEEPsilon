@@ -33,7 +33,7 @@ void runCycles(unsigned int ncycles, Vtestharness *dut, VerilatedFstC *m_trace){
     sim_time += CLK_PERIOD_ps/2;
     dut->clk_i ^= 1;
     dut->eval();
-    m_trace->dump(sim_time);
+    if (m_trace) m_trace->dump(sim_time);
   }
 }
 
@@ -46,13 +46,19 @@ int main (int argc, char * argv[])
   bool use_openocd;
   bool run_all = false;
   bool diag_boot = false;
+  // Waveform dumping is off by default; +trace writes waveform.fst
+  bool trace = false;
   vluint64_t diag_period_cycles = 50000;
 
   Verilated::commandArgs(argc, argv);
 
   for (int i = 1; i < argc; ++i) {
     std::string arg(argv[i]);
-    if (arg == "+diag_boot" || arg == "+diag_boot=1") {
+    if (arg == "+trace" || arg == "+trace=1") {
+      trace = true;
+    } else if (arg == "+trace=0") {
+      trace = false;
+    } else if (arg == "+diag_boot" || arg == "+diag_boot=1") {
       diag_boot = true;
     } else if (arg == "+diag_boot=0") {
       diag_boot = false;
@@ -67,11 +73,15 @@ int main (int argc, char * argv[])
   // Instantiate the model
   Vtestharness *dut = new Vtestharness;
 
-  // Open VCD
-  Verilated::traceEverOn (true);
-  VerilatedFstC *m_trace = new VerilatedFstC;
-  dut->trace (m_trace, 99);
-  m_trace->open ("waveform.fst");
+  // Open the waveform only on request (+trace)
+  VerilatedFstC *m_trace = nullptr;
+  if (trace) {
+    Verilated::traceEverOn (true);
+    m_trace = new VerilatedFstC;
+    dut->trace (m_trace, 99);
+    m_trace->open ("waveform.fst");
+    std::cout<<"[TESTBENCH]: Writing waveform.fst (+trace)"<<std::endl;
+  }
 
   XHEEP_CmdLineOptions* cmd_lines_options = new XHEEP_CmdLineOptions(argc,argv);
 
@@ -104,7 +114,7 @@ int main (int argc, char * argv[])
   dut->execute_from_flash_i = 0;
 
   dut->eval();
-  m_trace->dump(sim_time);
+  if (m_trace) m_trace->dump(sim_time);
 
   dut->rst_ni               = 1;
   dut->boot_select_i        = boot_sel;
@@ -196,7 +206,7 @@ int main (int argc, char * argv[])
     exit_val = 2; // exit 2 to indicate successful run but premature termination
   }
 
-  m_trace->close();
+  if (m_trace) m_trace->close();
   delete dut;
   delete cmd_lines_options;
 
