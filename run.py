@@ -72,6 +72,9 @@ def _stamped_cgra_cfg() -> Optional[str]:
         return None
 
 CGRA_CFG = _active_cgra_cfg()
+
+# Extra make arguments for simulation runs (set from --trace)
+SIM_MAKE_ARGS: list[str] = []
 # 4x4 keeps FuseSoC's historical default path.
 BUILD_ROOT = SCRIPT_DIR / (
     "build/eslepfl_systems_heepsilon_0" if CGRA_CFG == "4x4"
@@ -236,6 +239,14 @@ _KNOWN_TESTS: list[TestCase] = [
              description="CGRA FIR filter"),
     TestCase("cgra_loop_preempt",        r"### DONE ###",
              description="CGRA kernel preemption via loop"),
+    TestCase("cgra_hw_preempt",          r"Total errors: 0\s+### DONE ###",
+             description="CGRA kernel preemption via KILL_REQ register"),
+    TestCase("cgra_bus_load",            r"Total errors: 0\s+### DONE ###",
+             description="CGRA preemption latency under bus load"),
+    TestCase("cgra_multi_kernel",        r"Total errors: 0\s+### DONE ###",
+             description="Two concurrent CGRA kernels, kill one"),
+    TestCase("bus_disturber_test",       r"Total errors: 0\s+### DONE ###",
+             description="Bus disturber: slow windows + traffic master"),
     TestCase("cgra_reversebits",         r"### DONE ###",
              description="CGRA bit-reversal (SAT-MapIt pipeline)"),
     TestCase("cgra_sad",                 r"### DONE ###",
@@ -260,21 +271,49 @@ _KNOWN_TESTS: list[TestCase] = [
              description="RGB LED GPIO demo (slow sim — use --timeout)"),
 ]
 
-def _discover_tests() -> list[TestCase]:
+SW_DIR = SCRIPT_DIR / "sw"
+
+# App name -> its parent folder relative to sw/ (the Makefile's APP_DIR),
+# e.g. "cgra_hw_preempt" -> "applications/preemption". Filled by discovery.
+APP_DIRS: dict[str, str] = {}
+
+
+def _find_apps(root: Path) -> list[Path]:
+    """Every app folder below root, in any subfolder depth. An app is a folder
+    with a main.c or main.cpp; app folders are not searched further."""
+    found: list[Path] = []
+    if not root.is_dir():
+        return found
+    for path in sorted(root.iterdir()):
+        if not path.is_dir() or path.name.startswith(".") or path.name == "build":
+            continue
+        if (path / "main.c").is_file() or (path / "main.cpp").is_file():
+            found.append(path)
+        else:
+            found.extend(_find_apps(path))
+    return found
+
+
+def _discover_tests(extra_roots: Optional[list[Path]] = None) -> list[TestCase]:
     known  = {t.app: t for t in _KNOWN_TESTS}
     result = list(_KNOWN_TESTS)
     seen   = set(known)
+    where: dict[str, Path] = {}
 
-    for path in sorted(HEEPSILON_APPS_DIR.iterdir()):
-        if path.is_dir() and path.name not in seen:
-            result.append(TestCase(path.name, r".", description="(heepsilon app)"))
-            seen.add(path.name)
-
-    if SATMAPIT_APPS_DIR.exists():
-        for path in sorted(SATMAPIT_APPS_DIR.iterdir()):
-            if path.is_dir() and path.name not in seen:
-                result.append(TestCase(path.name, r".", description="(satmapit app)"))
-                seen.add(path.name)
+    roots = [(HEEPSILON_APPS_DIR, "(heepsilon app)"), (SATMAPIT_APPS_DIR, "(satmapit app)")]
+    roots += [(r, f"({r.relative_to(SW_DIR)} app)") for r in (extra_roots or [])]
+    for root, desc in roots:
+        for path in _find_apps(root):
+            name = path.name
+            if name in where and where[name] != path:
+                sys.exit(f"Duplicate app name '{name}':\n  {where[name]}\n  {path}\n"
+                         "App names must be unique across sw/ (the build cache and "
+                         "make PROJECT= use the bare name).")
+            where[name] = path
+            APP_DIRS[name] = str(path.parent.relative_to(SW_DIR))
+            if name not in seen:
+                result.append(TestCase(name, r".", description=desc))
+                seen.add(name)
 
     for path in sorted(XHEEP_APPS_DIR.iterdir()):
         if path.is_dir() and path.name not in seen:
@@ -285,6 +324,13 @@ def _discover_tests() -> list[TestCase]:
             seen.add(path.name)
 
     return result
+
+
+def app_dir_of(app: str) -> str:
+    """APP_DIR for make: the app's parent folder relative to sw/. Apps not in
+    sw/ (X-HEEP's own, e.g. hello_world) keep the old default."""
+    return APP_DIRS.get(app, "applications")
+
 
 TESTS = _discover_tests()
 TESTS_BY_NAME: dict[str, TestCase] = {t.app: t for t in TESTS}
@@ -449,7 +495,7 @@ def build_app(
     linker = "on_chip" if (board == "sim" or force_on_chip) else BOARD_CONFIG[board].get("linker", "on_chip")
     target = "sim" if board == "sim" else board
     header(f"Building {app}  (linker={linker}  target={target})")
-    app_dir = "satmapit" if (SATMAPIT_APPS_DIR / app).is_dir() else "applications"
+    app_dir = app_dir_of(app)
     r = run_cmd(["make", "app", f"PROJECT={app}", f"APP_DIR={app_dir}", f"CGRA_CFG={CGRA_CFG}",
                  f"LINKER={linker}", f"TARGET={target}"],
                 dry_run=dry_run)
@@ -492,10 +538,10 @@ def run_sim_test(
         if log_path.exists():
             log_path.unlink()
 
-        app_dir = "satmapit" if (SATMAPIT_APPS_DIR / tc.app).is_dir() else "applications"
+        app_dir = app_dir_of(tc.app)
         r = run_cmd(
             ["make", run_target, f"PROJECT={tc.app}", f"APP_DIR={app_dir}",
-             f"CGRA_CFG={CGRA_CFG}"],
+             f"CGRA_CFG={CGRA_CFG}", *SIM_MAKE_ARGS],
             conda_env=conda_env, dry_run=dry_run, timeout=timeout,
         )
 
@@ -1071,8 +1117,9 @@ def _sim_output_for(tc: TestCase, simulator: str = DEFAULT_SIMULATOR) -> str:
     if log_path.exists():
         log_path.unlink()
     run_target = SIM_TARGETS[simulator]["run_target"]
-    app_dir = "satmapit" if (SATMAPIT_APPS_DIR / tc.app).is_dir() else "applications"
-    r = run_cmd(["make", run_target, f"PROJECT={tc.app}", f"APP_DIR={app_dir}", f"CGRA_CFG={CGRA_CFG}"])
+    app_dir = app_dir_of(tc.app)
+    r = run_cmd(["make", run_target, f"PROJECT={tc.app}", f"APP_DIR={app_dir}", f"CGRA_CFG={CGRA_CFG}",
+                 *SIM_MAKE_ARGS])
     if r.returncode != 0:
         err(f"Sim run failed for {tc.app} — skipping comparison")
         return ""
@@ -1391,6 +1438,9 @@ def build_parser() -> argparse.ArgumentParser:
                      help="Run only these applications (space-separated)")
     sel.add_argument("--list",       action="store_true",
                      help="List available tests and exit")
+    sel.add_argument("--apps-root", action="append", metavar="DIR", default=[],
+                     help="Extra folder below sw/ to search for apps (recursive); "
+                          "sw/applications and sw/satmapit are always searched")
     sel.add_argument("--xheep-apps", action="store_true",
                      help="Also run auto-discovered X-HEEP apps (disabled by default)")
 
@@ -1455,6 +1505,8 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Save uart0.log / UART captures to this directory")
     run_opts.add_argument("--json-report",    metavar="FILE",
                           help="Write a JSON results report to this file")
+    run_opts.add_argument("--trace",          action="store_true",
+                          help="Verilator: write waveform.fst (off by default, slow)")
     run_opts.add_argument("--dry-run", "-n",  action="store_true",
                           help="Print commands without executing them")
     run_opts.add_argument("--conda-env",      default=DEFAULT_CONDA, metavar="ENV",
@@ -1466,6 +1518,19 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> None:
     parser = build_parser()
     args   = parser.parse_args()
+    if args.apps_root:
+        global TESTS, TESTS_BY_NAME
+        extra = []
+        for d in args.apps_root:
+            p = Path(d)
+            p = (p if p.is_absolute() else SCRIPT_DIR / p).resolve()
+            if not p.is_dir() or SW_DIR.resolve() not in p.parents:
+                sys.exit(f"--apps-root {d}: must be an existing folder below sw/")
+            extra.append(p)
+        TESTS = _discover_tests(extra)
+        TESTS_BY_NAME = {t.app: t for t in TESTS}
+    if args.trace:
+        SIM_MAKE_ARGS.append("SIM_ARGS=+trace")
 
     board_explicit     = args.board != DEFAULT_BOARD
     simulator_explicit = args.simulator is not None
@@ -1547,7 +1612,7 @@ def main() -> None:
         interactive_mode(preset_target=target if target_explicit else None)
         return
 
-    if not has_action and args.tests:
+    if not has_action and args.tests and not target_explicit:
         # --tests alone: only ask sim/fpga/both, then run non-interactively
         target_idx = _pick("Select target:", [
             "sim   — compile + simulate, validate UART output",
