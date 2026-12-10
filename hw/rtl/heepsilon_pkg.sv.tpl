@@ -9,11 +9,14 @@ package heepsilon_pkg;
 
   // One master port per CGRA column
   localparam CGRA_XBAR_NMASTER = ${cgra_num_columns};
+  // External masters: the CGRA columns, then the bus disturber's traffic master
+  localparam DISTURB_MASTER_IDX = CGRA_XBAR_NMASTER;
+  localparam EXT_XBAR_NMASTER = CGRA_XBAR_NMASTER + 1;
   // One slave port to the CGRA context memory
   localparam EXT_XBAR_NSLAVE = 1;
 
-  localparam int unsigned LOG_EXT_XBAR_NMASTER = CGRA_XBAR_NMASTER > 1 ? $clog2(
-      CGRA_XBAR_NMASTER
+  localparam int unsigned LOG_EXT_XBAR_NMASTER = EXT_XBAR_NMASTER > 1 ? $clog2(
+      EXT_XBAR_NMASTER
   ) : 32'd1;
   localparam int unsigned LOG_EXT_XBAR_NSLAVE = EXT_XBAR_NSLAVE > 1 ? $clog2(
       EXT_XBAR_NSLAVE
@@ -30,14 +33,25 @@ package heepsilon_pkg;
   };
 
   //slave encoder
-  localparam EXT_SYSTEM_NPERIPHERALS = 1;
+  localparam EXT_SYSTEM_NPERIPHERALS = 2;
 
   localparam logic [31:0] CGRA_PERIPH_START_ADDRESS = core_v_mini_mcu_pkg::EXT_PERIPHERAL_START_ADDRESS + 32'h0000000;
   localparam logic [31:0] CGRA_PERIPH_SIZE = 32'h0001000;
   localparam logic [31:0] CGRA_PERIPH_END_ADDRESS = CGRA_PERIPH_START_ADDRESS + CGRA_PERIPH_SIZE;
   localparam logic [31:0] CGRA_PERIPH_IDX = 32'd0;
 
+  // Bus disturber: configuration registers + slow windows (bus_disturber.sv)
+  localparam logic [31:0] DISTURB_PERIPH_START_ADDRESS = core_v_mini_mcu_pkg::EXT_PERIPHERAL_START_ADDRESS + 32'h0001000;
+  localparam logic [31:0] DISTURB_PERIPH_SIZE = 32'h0001000;
+  localparam logic [31:0] DISTURB_PERIPH_END_ADDRESS = DISTURB_PERIPH_START_ADDRESS + DISTURB_PERIPH_SIZE;
+  localparam logic [31:0] DISTURB_PERIPH_IDX = 32'd1;
+
   localparam addr_map_rule_t [EXT_SYSTEM_NPERIPHERALS-1:0] EXT_PERIPHERALS_ADDR_RULES = '{
+      '{
+          idx: DISTURB_PERIPH_IDX,
+          start_addr: DISTURB_PERIPH_START_ADDRESS,
+          end_addr: DISTURB_PERIPH_END_ADDRESS
+      },
       '{
           idx: CGRA_PERIPH_IDX,
           start_addr: CGRA_PERIPH_START_ADDRESS,

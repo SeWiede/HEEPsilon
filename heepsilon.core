@@ -15,6 +15,7 @@ filesets:
     - eslepfl::cgra
     files:
     - hw/rtl/heepsilon_pkg.sv
+    - hw/rtl/bus_disturber.sv
     - hw/rtl/heepsilon_top.sv
     file_type: systemVerilogSource
 

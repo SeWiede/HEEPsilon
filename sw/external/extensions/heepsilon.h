@@ -22,6 +22,11 @@ extern "C" {
 #define CGRA_PERIPH_SIZE 0x0001000
 #define CGRA_PERIPH_END_ADDRESS (CGRA_PERIPH_START_ADDRESS + CGRA_PERIPH_SIZE)
 
+/* Bus disturber (hw/rtl/bus_disturber.sv): config registers + slow windows */
+#define DISTURB_PERIPH_START_ADDRESS (EXT_PERIPHERAL_START_ADDRESS + 0x0001000)
+#define DISTURB_PERIPH_SIZE 0x0001000
+#define DISTURB_PERIPH_END_ADDRESS (DISTURB_PERIPH_START_ADDRESS + DISTURB_PERIPH_SIZE)
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif  // __cplusplus

@@ -62,10 +62,15 @@ module heepsilon_top (
   obi_resp_t ext_xbar_slave_resp;
   reg_req_t ext_periph_slave_req;
   reg_rsp_t ext_periph_slave_resp;
-  obi_req_t [heepsilon_pkg::CGRA_XBAR_NMASTER-1:0] ext_master_req;
-  obi_req_t [heepsilon_pkg::CGRA_XBAR_NMASTER-1:0] heep_slave_req;
-  obi_resp_t [heepsilon_pkg::CGRA_XBAR_NMASTER-1:0] ext_master_resp;
-  obi_resp_t [heepsilon_pkg::CGRA_XBAR_NMASTER-1:0] heep_slave_resp;
+  obi_req_t [heepsilon_pkg::EXT_XBAR_NMASTER-1:0] ext_master_req;
+  obi_req_t [heepsilon_pkg::EXT_XBAR_NMASTER-1:0] heep_slave_req;
+  obi_resp_t [heepsilon_pkg::EXT_XBAR_NMASTER-1:0] ext_master_resp;
+  obi_resp_t [heepsilon_pkg::EXT_XBAR_NMASTER-1:0] heep_slave_resp;
+
+  // External peripherals behind the external peripheral port: CGRA + disturber
+  reg_req_t [heepsilon_pkg::EXT_SYSTEM_NPERIPHERALS-1:0] ext_periph_req;
+  reg_rsp_t [heepsilon_pkg::EXT_SYSTEM_NPERIPHERALS-1:0] ext_periph_rsp;
+  logic [heepsilon_pkg::EXT_PERIPHERALS_PORT_SEL_WIDTH-1:0] ext_periph_select;
   obi_req_t heep_core_instr_req;
   obi_resp_t heep_core_instr_resp;
   obi_req_t heep_core_data_req;
@@ -140,7 +145,7 @@ module heepsilon_top (
   // The external bus connects the external peripherals among them and to
   // the corresponding X-HEEP slave port (to the internal system bus).
   ext_bus #(
-      .EXT_XBAR_NMASTER(CGRA_XBAR_NMASTER),
+      .EXT_XBAR_NMASTER(EXT_XBAR_NMASTER),
       .EXT_XBAR_NSLAVE (1)
   ) ext_bus_i (
       .clk_i        (clk_i),
@@ -174,21 +179,63 @@ module heepsilon_top (
       .rst_ni,
       .cgra_enable_i(cgra_enable),
       .rst_logic_ni(cgra_logic_rst_n),
-      .masters_req_o(ext_master_req),
-      .masters_resp_i(ext_master_resp),
-      .reg_req_i(ext_periph_slave_req),
-      .reg_rsp_o(ext_periph_slave_resp),
+      .masters_req_o(ext_master_req[CGRA_XBAR_NMASTER-1:0]),
+      .masters_resp_i(ext_master_resp[CGRA_XBAR_NMASTER-1:0]),
+      .reg_req_i(ext_periph_req[CGRA_PERIPH_IDX]),
+      .reg_rsp_o(ext_periph_rsp[CGRA_PERIPH_IDX]),
       .slave_req_i(ext_xbar_slave_req),
       .slave_resp_o(ext_xbar_slave_resp),
       .cmem_set_retentive_ni(cgra_ram_banks_set_retentive_n),
       .cgra_int_o(cgra_int)
   );
 
+  // External peripheral demux: CGRA control registers + bus disturber
+  // ----------------------
+  addr_decode #(
+      .NoIndices(EXT_SYSTEM_NPERIPHERALS),
+      .NoRules(EXT_SYSTEM_NPERIPHERALS),
+      .addr_t(logic [31:0]),
+      .rule_t(addr_map_rule_pkg::addr_map_rule_t)
+  ) ext_periph_addr_decode_i (
+      .addr_i(ext_periph_slave_req.addr),
+      .addr_map_i(EXT_PERIPHERALS_ADDR_RULES),
+      .idx_o(ext_periph_select),
+      .dec_valid_o(),
+      .dec_error_o(),
+      .en_default_idx_i(1'b0),
+      .default_idx_i('0)
+  );
+
+  reg_demux #(
+      .NoPorts(EXT_SYSTEM_NPERIPHERALS),
+      .req_t  (reg_pkg::reg_req_t),
+      .rsp_t  (reg_pkg::reg_rsp_t)
+  ) ext_periph_demux_i (
+      .clk_i,
+      .rst_ni,
+      .in_select_i(ext_periph_select),
+      .in_req_i(ext_periph_slave_req),
+      .in_rsp_o(ext_periph_slave_resp),
+      .out_req_o(ext_periph_req),
+      .out_rsp_i(ext_periph_rsp)
+  );
+
+  // Bus disturber: slow-slave windows + traffic master, transparent by default
+  // ----------------------
+  bus_disturber bus_disturber_i (
+      .clk_i,
+      .rst_ni,
+      .reg_req_i(ext_periph_req[DISTURB_PERIPH_IDX]),
+      .reg_rsp_o(ext_periph_rsp[DISTURB_PERIPH_IDX]),
+      .master_req_o(ext_master_req[DISTURB_MASTER_IDX]),
+      .master_resp_i(ext_master_resp[DISTURB_MASTER_IDX])
+  );
+
   // eXtension Interface
   if_xif #() ext_if ();
 
   x_heep_system #(
-      .EXT_XBAR_NMASTER(CGRA_XBAR_NMASTER)
+      .EXT_XBAR_NMASTER(EXT_XBAR_NMASTER)
   ) x_heep_system_i (
       .clk_i,
       .rst_ni,
