@@ -34,10 +34,10 @@ string_toappend = []
 string_toappend.append("\t" + 'rm -rf work' + "\n\n");
 
 string_toappend.append('opt:' + "\n\t" + \
-                       '$(VOPT) -work work -debugdb -fsmdebug -pedanticerrors +acc=npr $(addprefix -G,$(PARAMETERS)) $(TOPLEVEL) -o $(TOPLEVEL)_vopt' + "\n\n");
+                       '$(VOPT) -work work -suppress vopt-7061 -debugdb -fsmdebug -pedanticerrors +acc=npr $(addprefix -G,$(PARAMETERS)) $(TOPLEVEL) -o $(TOPLEVEL)_vopt' + "\n\n");
 
 string_toappend.append('opt-upf:' + "\n\t" + \
-                       '$(VOPT) -work work -debugdb -fsmdebug ' + \
+                       '$(VOPT) -work work -suppress vopt-7061 -debugdb -fsmdebug ' + \
                          '-pa_genrpt=pa+de+cell+conn+pst+srcsink ' + \
                          '-pa_enable=vsim_msgs+highlight+debug ' + \
                          '-pa_checks=s+ul+i+p+cp+upc+ugc ' + \
