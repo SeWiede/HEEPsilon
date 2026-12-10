@@ -189,6 +189,42 @@ because it has 6 memory banks against the others' 12.
 synthesis log rather than trusting the flags you pass it, so
 `fpga_builds/<cfg>/manifest_<board>.txt` describes the bitstream as built.
 
+### Bitstream variants per grid
+
+Several hardware variants of the same grid can be kept side by side, so a run
+can pick the bitstream it needs without rebuilding (Vivado takes ~25 min):
+
+```
+fpga_builds/<grid>/
+  <board>/                  default bitstream (make archive-fpga)
+  manifest_<board>.txt      its manifest
+  <board>_<variant>/        a variant, e.g. zcu104_NtoM_disturber
+    eslepfl_systems_heepsilon_0.bit
+    manifest.txt            grid, board, bus type, contents, timing, build date, git
+```
+
+Variant names say what differs from the default: bus topology (`onetoM` /
+`NtoM`, see `make mcu-gen BUS=…`) and optional units (`disturber`). Current
+contents (2026-12-01):
+
+| Folder | Contents |
+|---|---|
+| `4x4/zcu104/` | May 2026 build, before Level 2 preemption (no `KILL_REQ`) |
+| `4x4/zcu104_onetoM_disturber/` | `onetoM` bus, Level 2 `KILL_REQ`, bus disturber — current default hardware |
+| `4x4/zcu104_NtoM_disturber/` | same, `NtoM` crossbar |
+| `3x3/zcu104/`, `5x5/zcu104/` | July 2026 builds, before Level 2 preemption |
+
+A variant is a hardware choice: the bus topology is fixed by `mcu-gen` and
+synthesized, so each variant is its own bitstream. The same software binaries
+run on all of them; the Verilator simulator must be rebuilt to match the
+variant (`make mcu-gen [BUS=NtoM]`, then `make verilator-sim`).
+
+To run on a variant without rebuilding: copy its `.bit` to
+`build/<build-root>/zcu104-vivado/eslepfl_systems_heepsilon_0.bit` and use
+`run.py --board zcu104 --program …`. `make archive-fpga` does not handle
+variants yet; variant folders are created by hand (copy the `.bit`, write
+`manifest.txt`).
+
 ## What has actually been exercised
 
 Verilator, per grid. A bitstream that meets timing is not evidence that the
