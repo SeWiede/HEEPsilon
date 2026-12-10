@@ -118,7 +118,7 @@ int main(void) {
   // |    |    |    |    | 
   // 5 -- 6 -- 7 -- 8 -- 9
   //
-  int32_t* ptr_stimuli = stimuli;
+  int32_t* ptr_stimuli = &stimuli[0][0];
   for (int i=0; i<CGRA_MAX_COLS*CGRA_N_ROWS; i++) {
     *ptr_stimuli++ = i;
   }
@@ -174,7 +174,8 @@ int main(void) {
     }
   }
 
-  PRINTF("CGRA configuration check finished with %d errors\n", errors);
+  /* Always printed: run.py checks for this line */
+  printf("CGRA configuration check finished with %d errors\n", errors);
 
   return errors ? EXIT_FAILURE : EXIT_SUCCESS;
 }
